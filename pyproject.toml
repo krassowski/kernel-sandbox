@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kernel-sandbox"
-version = "0.1.0"
+version = "0.2.0"
 description = "Run any Jupyter kernel in the operating system's own sandbox: bubblewrap on Linux, Seatbelt on macOS, a process security environment on Windows 11."
 readme = "README.md"
 license = "Apache-2.0"
@@ -44,11 +44,19 @@ test = [
 ]
 
 [project.urls]
-Source = "https://github.com/openteams-ai/whybook/tree/main/whybook/sandbox"
-Issues = "https://github.com/openteams-ai/whybook/issues"
+Source = "https://github.com/krassowski/kernel-sandbox"
+Issues = "https://github.com/krassowski/kernel-sandbox/issues"
+Changelog = "https://github.com/krassowski/kernel-sandbox/blob/main/CHANGELOG.md"
 
 [project.entry-points."jupyter_client.kernel_provisioners"]
 kernel-sandbox = "kernel_sandbox:SandboxProvisioner"
 
 [tool.hatch.build.targets.wheel]
 packages = ["kernel_sandbox"]
+
+[tool.hatch.build.targets.sdist]
+# The README's GIF is 70 KB, and PyPI shows it from GitHub.
+exclude = [".github", "/screenshots"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

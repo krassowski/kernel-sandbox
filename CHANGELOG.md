@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.2.0
+
+### New
+
+- The sandboxed kernel runs on Windows 11, in a process security environment of Windows, without WSL2. It needs Windows 11 24H2 or 25H2 with the update of September 2026 or a later one. On Windows the kernel can reach servers on the computer's loopback (127.0.0.1), such as a local model server.
+
+### Changed
+
+- When bubblewrap cannot start the kernel, the error message names the setting that runs the kernel under Landlock instead, on a Linux kernel whose Landlock can refuse TCP.
+- In a container that refuses the mounts of bubblewrap, such as on mybinder.org, the error message reports the refused mounts in place of advice on user namespaces.
+- The code moved from Whybook's repository to its own.
+
+## 0.1.0
+
+The first release, from Whybook's repository.
+
+- The kernel provisioner `kernel-sandbox` runs any kernel under bubblewrap or Landlock on Linux, and under Seatbelt on macOS.
+- `python -m kernel_sandbox <kernel name>` makes a sandboxed copy of an installed kernel.

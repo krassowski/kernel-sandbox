@@ -1,16 +1,17 @@
-name: Sandbox
+name: Tests
 
 on:
   push:
     branches: main
   pull_request:
-    paths:
-      - 'whybook/sandbox/**'
-      - '.github/workflows/sandbox.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  sandbox:
+  test:
     name: Sandboxed kernel on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -37,14 +38,41 @@ jobs:
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
     - name: Install kernel-sandbox with the test dependencies
-      run: python -m pip install "./whybook/sandbox[test]"
+      run: python -m pip install ".[test]"
 
     - name: Test the sandboxed kernel
-      working-directory: whybook/sandbox
       timeout-minutes: 15
-      # --noconftest: the suite needs only kernel_sandbox, not Whybook's fixtures.
-      run: python -m pytest -v -r ap --noconftest -o faulthandler_timeout=120 tests
+      run: python -m pytest -v -r ap -o faulthandler_timeout=120
 
     - name: Show what Seatbelt denied
       if: failure() && runner.os == 'macOS'
       run: log show --style compact --last 20m --predicate 'sender == "Sandbox"' | tail -200
+
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+
+    - name: Install the build and check tools
+      run: python -m pip install build==1.6.1 twine==7.0.0
+
+    - name: Build the sdist and the wheel
+      run: python -m build
+
+    - name: Check the metadata and the README for PyPI
+      run: twine check --strict dist/*
+
+    - name: Upload the packages
+      uses: actions/upload-artifact@v7
+      with:
+        name: kernel-sandbox-dist
+        path: dist/*
+        if-no-files-found: error

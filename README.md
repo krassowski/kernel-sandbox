@@ -1,11 +1,12 @@
 # Sandboxed Jupyter kernels
 
-[![Sandbox](https://github.com/openteams-ai/whybook/actions/workflows/sandbox.yml/badge.svg)](https://github.com/openteams-ai/whybook/actions/workflows/sandbox.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/openteams-ai/whybook/blob/main/whybook/sandbox/LICENSE)
+[![Tests](https://github.com/krassowski/kernel-sandbox/actions/workflows/tests.yml/badge.svg)](https://github.com/krassowski/kernel-sandbox/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/pypi/v/kernel-sandbox)](https://pypi.org/project/kernel-sandbox/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/krassowski/kernel-sandbox/blob/main/LICENSE)
 
 Run any Jupyter kernel inside the operating system's own sandbox. Code in a notebook can read and write the notebook's folder, but it cannot read the rest of your home folder, reach the network, or see the Jupyter server's tokens.
 
-![A plain kernel and a sandboxed kernel run the same four cells side by side in JupyterLab. Both list the notebook's folder. Only the plain kernel lists the folders next to it, prints the SSH key from the home folder, and reaches example.com.](https://raw.githubusercontent.com/openteams-ai/whybook/main/screenshots/sandbox-kernels.gif)
+![A plain kernel and a sandboxed kernel run the same four cells side by side in JupyterLab. Both list the notebook's folder. Only the plain kernel lists the folders next to it, prints the SSH key from the home folder, and reaches example.com.](https://raw.githubusercontent.com/krassowski/kernel-sandbox/main/screenshots/sandbox-kernels.gif)
 
 A kernel provisioner starts the kernel's own command under bubblewrap on Linux, Seatbelt (through `sandbox-exec`) on macOS, or a process security environment on Windows 11, so there is no container, virtual machine or image to set up. The kernel sees:
 
@@ -172,7 +173,7 @@ The sandbox protects your files from the code that the kernel runs, but it does 
 - GPU access.
 - Interrupts on Windows for kernels that are not Python.
 - An indicator in JupyterLab that shows whether a kernel runs in a sandbox.
-- A move to a separate repository: [jupyter-ai-contrib/team-compass#4](https://github.com/jupyter-ai-contrib/team-compass/issues/4).
+- A move to a Jupyter organization on GitHub: [jupyter-ai-contrib/team-compass#4](https://github.com/jupyter-ai-contrib/team-compass/issues/4).
 
 ## Comparison
 
@@ -213,6 +214,17 @@ This sandbox does not use their code.
 
 </details>
 
+## Development
+
+Install a clone in editable mode, with the test dependencies, and run the tests:
+
+```bash
+pip install --editable ".[test]"
+python -m pytest
+```
+
+The tests of a sandbox that the system does not have skip, so on Linux the tests of macOS and Windows skip. CI runs the tests on Linux, macOS, and Windows 11 on ARM.
+
 ## Acknowledgments
 
 - OpenAI wrote the [Seatbelt profiles of Codex](https://github.com/openai/codex/tree/67a709665ac7b50311b93e32612c9a8281684787/codex-rs/sandboxing/src) that the macOS profile starts from, and the two rules at its end. The profiles are in `kernel_sandbox/codex/` unchanged, with their Apache-2.0 licence and notice.
@@ -220,3 +232,4 @@ This sandbox does not use their code.
 - Mickaël Salaün and the developers of [Landlock](https://landlock.io/) wrote the module of the Linux kernel that confines the kernel where bubblewrap cannot run.
 - Microsoft's [MXC](https://github.com/microsoft/mxc) holds the schema of the policy of a process security environment, `ProcessSecurityEnvironment.fbs`. `psec_exec.py` writes the fields of that schema in its order, and `kernel_sandbox/mxc/LICENSE` carries MXC's MIT licence.
 - Kevin Bates designed the [kernel provisioners](https://jupyter-client.readthedocs.io/en/latest/provisioning.html) of `jupyter-client`, through which the sandbox starts any kernel.
+- The sandbox was written for [Whybook](https://github.com/openteams-ai/whybook), a JupyterLab extension for data analysis, in which it runs the kernel "Python 3 (sandboxed)". It was developed in Whybook's repository, and its commits there are part of the history of this one.

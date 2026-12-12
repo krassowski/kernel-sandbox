@@ -1,12 +1,6 @@
-*.bundle.*
-lib/
-node_modules/
 *.log
-.eslintcache
-.stylelintcache
 *.egg-info/
 .ipynb_checkpoints
-*.tsbuildinfo
 junit.xml
 
 # Created by https://www.gitignore.io/api/python
@@ -118,8 +112,5 @@ dmypy.json
 # OSX files
 .DS_Store
 
-# Yarn cache
-.yarn/
-
-# Screenshots of ui-tests/smoke.js
-ui-tests/smoke-shots/
+# Vim swap files
+*.swp
