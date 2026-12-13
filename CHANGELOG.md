@@ -12,6 +12,8 @@
   This is the case when `python -m jupyterlab` started the server there, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
 - The kernel refuses to start when `c.SandboxProvisioner.cache_dir` is the home folder, the user's cache folder (such as `~/.cache`) or another folder that other programs use.
   Every sandboxed kernel can write to the cache folder, so it has to be a folder of its own.
+- The kernel now starts under bubblewrap when the home folder is a symbolic link, as on many HPC clusters.
+  The parent folders of the link's target are refused as a notebook's folder, as the parent folders of the home folder already were.
 
 ## 0.2.0
 

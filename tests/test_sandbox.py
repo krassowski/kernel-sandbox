@@ -546,6 +546,28 @@ def test_a_pth_file_that_the_kernel_writes_does_not_run_outside_the_sandbox_at_a
 
 
 @needs_sandbox
+@linux
+def test_a_kernel_starts_under_bubblewrap_when_the_home_folder_is_a_link(folders, monkeypatch):
+    # As on many clusters, where /home/me leads to /gpfs/home/me.
+    real = folders.root / "gpfs" / "me"
+    (real / "work").mkdir(parents=True)
+    (real / "secret.txt").write_text("not for the kernel")
+    home = folders.root / "me"
+    home.symlink_to(real)
+    monkeypatch.setenv("HOME", str(home))
+    try:
+        started = Sandboxed(SimpleNamespace(notebook=home / "work", runtime=folders.runtime, cache=folders.cache))
+    except SandboxUnavailable as error:
+        pytest.fail(f"The kernel did not start: {error}")
+    try:
+        secrets = (home / "secret.txt", real / "secret.txt")
+        found = [started.run(attempt(f"open({str(path)!r}).read()"))["stdout"].strip() for path in secrets]
+    finally:
+        started.close()
+    assert found == ["FileNotFoundError", "FileNotFoundError"]
+
+
+@needs_sandbox
 def test_refuses_a_notebook_in_the_home_folder_itself(folders):
     spec = KernelSpecManager(kernel_dirs=[str(KERNELS)])
     manager = MultiKernelManager(kernel_spec_manager=spec)

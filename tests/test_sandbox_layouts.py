@@ -9,6 +9,7 @@ gives the kernel nothing.
 
 A cache folder that is the home folder or the user's cache folder is refused, since every sandboxed
 kernel writes it.
+When the home folder is a link, the folders above its real place are refused as a notebook's folder.
 """
 
 from __future__ import annotations
@@ -53,6 +54,17 @@ def test_refuses_a_notebooks_folder_inside_jupyters_runtime_folder(tmp_path, mon
     with pytest.raises(SandboxUnavailable, match="is inside"):
         manager(cache_dir=str(tmp_path / "cache")).start_kernel(kernel_name=NAME, cwd=str(project))
     assert [path.name for path in (runtime / "kernel-sandbox").iterdir()] == ["notebooks"]
+
+
+@posix
+def test_refuses_the_real_folder_above_a_home_folder_that_is_a_link(folders, tmp_path, monkeypatch):
+    # As on many clusters, where /home/me leads to /gpfs/home/me.
+    homes = tmp_path / "gpfs" / "home"
+    (homes / "me").mkdir(parents=True)
+    (tmp_path / "me").symlink_to(homes / "me")
+    monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    with pytest.raises(SandboxUnavailable, match="which holds the home folder or files of other programs"):
+        prepared(folders, tmp_path, homes)
 
 
 @linux

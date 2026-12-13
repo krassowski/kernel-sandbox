@@ -231,8 +231,10 @@ def command(bwrap: str, policy: Policy) -> list[str]:
             argv += ["--ro-bind", str(path), str(path)]
             system.append(path)
     argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-    if policy.home != Path("/"):
-        argv += ["--tmpfs", str(policy.home)]
+    # A home folder that is a link is empty at its target, and the link to it is made below.
+    home = resolved(policy.home)
+    if home != Path("/"):
+        argv += ["--tmpfs", str(home)]
 
     read_write = policy.read_write
     if policy.private_inside is not None:
@@ -251,9 +253,10 @@ def command(bwrap: str, policy: Policy) -> list[str]:
         argv += ["--bind", str(policy.private), str(policy.private_inside)]
 
     # The links on the way to each path, where no bind shows them: the path of
-    # a virtual environment is often a link, and so is the notebook's folder.
+    # a virtual environment is often a link, and so are the notebook's folder
+    # and the home folder, whose path the kernel gets in HOME.
     shown = system + [path for path, _ in binds]
-    for path in [*policy.read_only, *read_write, policy.workdir, Path(policy.executable)]:
+    for path in [*policy.read_only, *read_write, policy.workdir, Path(policy.executable), policy.home]:
         for target, location in symlink_chain(path)[0]:
             if location in made or any(is_within(location, root) and location != root for root in shown):
                 continue

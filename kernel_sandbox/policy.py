@@ -176,6 +176,8 @@ def shared_folders(home: Path) -> list[Path]:
     """
     folders = [Path("/"), Path("/tmp"), Path("/var/tmp"), Path(tempfile.gettempdir())]
     folders += [home, *home.parents]
+    # The folders above a home folder's real place, when it is a link such as /home/me to /gpfs/home/me.
+    folders += resolved(home).parents
     # The user's runtime folder, and on Windows the folders of programs' data.
     for name in ("XDG_RUNTIME_DIR", "APPDATA", "LOCALAPPDATA"):
         if os.environ.get(name):
