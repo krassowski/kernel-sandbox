@@ -194,6 +194,12 @@ This is the case when the server is started with `python -m jupyterlab` from tha
 The server's log then has a warning.
 To avoid it, start the server with `jupyter lab` or `python -P -m jupyterlab` and keep the folder out of `PYTHONPATH`, or keep your notebooks in a subfolder.
 
+### Output runs outside the sandbox
+
+JupyterLab renders the output of a cell in your browser, outside the sandbox.
+JavaScript in an output runs in JupyterLab's page with your session, which can open a terminal or start a kernel without the sandbox.
+[jupyterlab/jupyterlab#20569](https://github.com/jupyterlab/jupyterlab/issues/20569) proposes sandboxing such scripts.
+
 ### Other users of the machine
 
 The sandbox protects your files from the code that the kernel runs, but it does not protect the kernel from other users of the same machine. Keep Jupyter's runtime folder private, as it is by default. On Windows, Python before 3.11.10 and 3.12.4 gives a new folder the permissions of the folder above it, so if you don't update to patched Python versions, a runtime folder that other users can write lets them put code in a kernel's private folder, where the kernel runs it.
