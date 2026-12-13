@@ -207,6 +207,24 @@ def test_the_servers_environment_in_the_notebooks_folder_is_mounted_read_only(fo
     ]
 
 
+@linux
+def test_the_log_names_a_folder_of_the_kernels_import_path_outside_its_environment(folders, tmp_path, monkeypatch, caplog):
+    # As the project folder of a package that is installed in editable mode.
+    project = tmp_path / "editable-project"
+    project.mkdir()
+    probe = SandboxProvisioner._probe
+
+    async def with_project(self, python, env, needs_ipykernel=True):
+        where = await probe(self, python, env, needs_ipykernel)
+        return {**where, "path": [*where["path"], str(project)]}
+
+    monkeypatch.setattr(SandboxProvisioner, "_probe", with_project)
+    log = logging.getLogger("kernel_sandbox.tests.folder")
+    with caplog.at_level(logging.INFO, logger=log.name):
+        prepared(folders, tmp_path, folders.notebook, log=log)
+    assert len([record for record in caplog.records if str(project) in record.getMessage()]) == 1
+
+
 @posix
 def test_the_seatbelt_profile_denies_writes_under_the_git_folder(folders, tmp_path, monkeypatch):
     notebook = repository(tmp_path / "project")

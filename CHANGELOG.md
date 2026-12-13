@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The server's log now names the folders outside its environment that a sandboxed Python kernel can read, such as the project folder of a package installed in editable mode.
+
 ### Fixed
 
 - A sandboxed kernelspec no longer starts a kernel without the sandbox in clients that ignore kernel provisioners, such as VS Code.

@@ -172,6 +172,12 @@ A vulnerability in the Linux or macOS kernel could let code escape this kind of 
 
 For high-risk work, combine the layers: run JupyterLab with the sandboxed kernel inside a virtual machine, so that an escape needs a vulnerability in both.
 
+### What a Python kernel reads outside the notebook's folder
+
+A Python kernel reads every folder on its import path, and some of them can be outside its environment.
+A package installed in editable mode (`pip install -e`) puts its project folder there, so the kernel reads that whole folder, with files such as a `.env` or `.git/config`.
+The server's log names these folders when the kernel starts.
+
 ### Files from the sandbox are untrusted outside it
 
 Files that the sandboxed kernel writes in the notebook's folder are untrusted outside the sandbox. This includes scripts and notebooks that you later run with a plain kernel, and the virtual environment of another kernel, such as a `.venv` that a plain kernel uses: its code runs as soon as that kernel starts.

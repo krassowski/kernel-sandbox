@@ -22,7 +22,8 @@ Before each start, and each restart, it:
    connection file goes there;
 3. finds where the kernel lives, which becomes the read-only part of the
    sandbox. A kernel that runs Python gives its prefixes and its import path,
-   editable installs included. Any other kernel gives the environment around
+   editable installs included, and the log names its folders outside the
+   environment. Any other kernel gives the environment around
    its executable, the folder above its `bin` folder, where conda and pixi
    keep the libraries, and an R kernel also gives the folders that R names as
    its home and its libraries. The absolute paths in the kernel's argv and in
@@ -210,6 +211,21 @@ def server_code_in(folder: Path) -> list[Path]:
     found += [*jupyter_config_path(), *jupyter_path()]
     paths = [Path(os.path.abspath(entry)) for entry in found]
     return [path for path in paths if path.exists() and is_within(resolved(path), folder)]
+
+
+def outside_environment(read_only: list[Path], where: dict[str, Any], folder: Path) -> list[str]:
+    """The mounted folders of a Python kernel's import path that are outside its environment and the notebook's folder `folder`.
+
+    A package installed in editable mode puts its project folder there.
+    """
+    prefixes = [resolved(prefix) for prefix in where["prefixes"]]
+    on_path = {resolved(entry) for entry in where["path"] if entry}
+    found = []
+    for path in read_only:
+        real = resolved(path)
+        if real in on_path and not is_within(real, folder) and not any(is_within(real, prefix) for prefix in prefixes):
+            found.append(str(path))
+    return list(dict.fromkeys(found))
 
 
 def _default_cache_dir() -> Path:
@@ -527,6 +543,12 @@ class SandboxProvisioner(LocalProvisioner):
                 "names: start the server with jupyter lab or python -P -m jupyterlab and leave the folder out of "
                 "PYTHONPATH, or move the notebook into a subfolder.",
                 workdir,
+            )
+        if python and (outside := outside_environment(read_only, where, real)):
+            self.log.info(
+                "The sandboxed kernel can read %s: its Python has these folders on its import path, outside its "
+                "environment, as it has the project folder of a package that is installed in editable mode.",
+                ", ".join(outside),
             )
         checked: tuple[Path, ...] = ()
         if folder is not None:
