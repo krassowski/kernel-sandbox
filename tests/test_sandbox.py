@@ -22,6 +22,7 @@ import tempfile
 import time
 from importlib.metadata import EntryPoint
 from pathlib import Path
+from queue import Empty
 from types import SimpleNamespace
 
 import pytest
@@ -241,7 +242,7 @@ class Sandboxed:
         msg = self.kc.session.msg(msg_type, content)
         self.kc.control_channel.send(msg)
         while True:
-            reply = self.kc.control_channel.get_msg(timeout=30)
+            reply = self.kc.get_control_msg(timeout=30)
             if reply["parent_header"].get("msg_id") == msg["header"]["msg_id"]:
                 return reply["content"]
 
@@ -255,17 +256,23 @@ class Sandboxed:
     def collect(self, msg_ids: list[str], timeout: float = 30) -> dict[str, dict]:
         out = {m: {"stdout": "", "status": None, "idle": False, "error": None} for m in msg_ids}
         deadline = time.monotonic() + timeout
+        # jupyter_client 7 gives the channels asyncio sockets, so the client's methods receive the messages.
+        receive = {
+            self.kc.iopub_channel.socket: self.kc.get_iopub_msg,
+            self.kc.shell_channel.socket: self.kc.get_shell_msg,
+        }
         poller = zmq.Poller()
-        poller.register(self.kc.iopub_channel.socket, zmq.POLLIN)
-        poller.register(self.kc.shell_channel.socket, zmq.POLLIN)
+        for sock in receive:
+            poller.register(sock, zmq.POLLIN)
         while any(o["status"] is None or not o["idle"] for o in out.values()):
             left = deadline - time.monotonic()
             if left <= 0:
                 raise TimeoutError(f"No reply in {timeout} s")
             for sock, _ in poller.poll(left * 1000):
                 while True:
-                    _, msg = self.kc.session.recv(sock, mode=zmq.NOBLOCK)
-                    if msg is None:
+                    try:
+                        msg = receive[sock](timeout=0)
+                    except Empty:
                         break
                     o = out.get(msg["parent_header"].get("msg_id"))
                     if o is None:
@@ -501,7 +508,8 @@ def test_matplotlib_keeps_its_cache_in_the_cache_folder(kernel, folders):
 
 def test_two_subshells_run_at_once(kernel):
     info = kernel.kc.kernel_info(reply=True, timeout=30)["content"]
-    assert "kernel subshells" in info.get("supported_features", [])
+    if "kernel subshells" not in info.get("supported_features", []):
+        pytest.skip("subshells need ipykernel 7, which needs jupyter_client 8")
     first = kernel.control("create_subshell_request", {})["subshell_id"]
     second = kernel.control("create_subshell_request", {})["subshell_id"]
     try:
