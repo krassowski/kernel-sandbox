@@ -317,6 +317,14 @@ def private_folders(folders) -> set[Path]:
     return set((folders.runtime / "kernel-sandbox").glob("k*"))
 
 
+def sandbox_environment(cmd: list[str]) -> dict[str, str]:
+    """The variables that bubblewrap sets in the sandbox, from the descriptor that its --args names."""
+    descriptor = int(cmd[cmd.index("--args") + 1])
+    parts = os.pread(descriptor, os.fstat(descriptor).st_size, 0).split(b"\0")[:-1]
+    assert parts[0::3] == [b"--setenv"] * (len(parts) // 3)
+    return dict(zip(map(os.fsdecode, parts[1::3]), map(os.fsdecode, parts[2::3])))
+
+
 def attempt(code: str) -> str:
     """Code that runs a statement and prints what happened, as ok or the error's name."""
     return f"try:\n    {code}\n    print('ok')\nexcept OSError as e:\n    print(type(e).__name__)"
@@ -949,11 +957,12 @@ def test_the_command_of_a_kernel_that_is_not_python(folders, tmp_path, monkeypat
         assert ["--ro-bind", str(holder), str(holder)] not in triples
         assert "--unshare-all" in argv and "--share-net" not in argv
         # R_HOME and LD_LIBRARY_PATH pass; the server's keys do not.
-        assert ["--setenv", "R_HOME", r_home] in triples
-        assert ["--setenv", "LD_LIBRARY_PATH", r_lib] in triples
-        assert ["--setenv", "PATH", f"{env / 'bin'}:/usr/local/bin:/usr/bin:/bin"] in triples
-        assert ["--setenv", "XDG_CACHE_HOME", str(folders.cache)] in triples
-        assert "OPENAI_API_KEY" not in argv and "JPY_PARENT_PID" not in argv
+        inside_env = sandbox_environment(cmd)
+        assert inside_env["R_HOME"] == r_home
+        assert inside_env["LD_LIBRARY_PATH"] == r_lib
+        assert inside_env["PATH"] == f"{env / 'bin'}:/usr/local/bin:/usr/bin:/bin"
+        assert inside_env["XDG_CACHE_HOME"] == str(folders.cache)
+        assert "OPENAI_API_KEY" not in inside_env and "JPY_PARENT_PID" not in inside_env
         # The check before the start looked for the kernel's executable in the sandbox; the other
         # calls ask for bubblewrap's version and its help, which tell whether it has --bind-fd.
         calls = [json.loads(line) for line in record.read_text().splitlines()]
@@ -963,6 +972,33 @@ def test_the_command_of_a_kernel_that_is_not_python(folders, tmp_path, monkeypat
         manager.cleanup_resources()
         shutil.rmtree(holder, ignore_errors=True)
     assert not private.exists()
+
+
+@linux
+def test_the_values_of_a_kernelspecs_env_are_not_on_bubblewraps_command_line(folders, tmp_path):
+    # Every user of the machine can read a command line, in /proc/<pid>/cmdline.
+    spec_dir = tmp_path / "kernels" / "with-env"
+    spec_dir.mkdir(parents=True)
+    (spec_dir / "kernel.json").write_text(
+        json.dumps(
+            {
+                "argv": ["python", "-m", "ipykernel_launcher", "-f", "{connection_file}"],
+                "display_name": "Python with a password",
+                "language": "python",
+                "env": {"DATABASE_PASSWORD": "not-for-other-users"},
+                "metadata": {"kernel_provisioner": {"provisioner_name": "kernel-sandbox"}},
+            }
+        )
+    )
+    fake = executable(tmp_path / "bwrap", "#!/bin/sh\nexit 0\n")
+    settings = Config({"SandboxProvisioner": {"bwrap_path": str(fake), "cache_dir": str(folders.cache)}})
+    specs = KernelSpecManager(kernel_dirs=[str(tmp_path / "kernels")])
+    manager = KernelManager(kernel_name="with-env", kernel_spec_manager=specs, config=settings)
+    try:
+        cmd, _ = manager.pre_start_kernel(cwd=str(folders.notebook), env=dict(os.environ))
+    finally:
+        manager.cleanup_resources()
+    assert "not-for-other-users" not in cmd
 
 
 # The provisioner looks for bubblewrap before the kernel's program.

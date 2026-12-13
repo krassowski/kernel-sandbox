@@ -126,6 +126,12 @@ def fd_binds(cmd: list[str]) -> list[list[str]]:
     return [argv[i : i + 3] for i, arg in enumerate(argv) if arg in ("--bind-fd", "--ro-bind-fd")]
 
 
+def passed_for_binds(cmd: list[str], kw: dict) -> list[int]:
+    """The descriptors that pass to bubblewrap for its binds: all but that of the environment, which bubblewrap closes after reading."""
+    environment = int(cmd[cmd.index("--args") + 1])
+    return sorted(set(kw.get("pass_fds", ())) - {environment})
+
+
 def is_descriptor_of(descriptor: str, checked: os.stat_result) -> bool:
     return os.path.samestat(os.fstat(int(descriptor)), checked)
 
@@ -230,7 +236,7 @@ def test_bubblewrap_gets_the_descriptors_that_its_binds_name(folders, tmp_path):
     with prepared(folders, fake_bwrap(tmp_path / "fake", HELP_WITH_FD), notebook) as (cmd, kw):
         named = sorted(int(descriptor) for _, descriptor, _ in fd_binds(cmd))
         assert len(named) == 2
-        assert sorted(kw.get("pass_fds", ())) == named
+        assert passed_for_binds(cmd, kw) == named
 
 
 @needs_proc
@@ -241,7 +247,7 @@ def test_a_descriptor_that_no_bind_names_does_not_reach_bubblewrap(folders, tmp_
     fake = fake_bwrap(tmp_path / "fake", HELP_WITH_FD)
     with prepared(folders, fake, notebook, read_only=[str(notebook)]) as (cmd, kw):
         assert [[option, place] for option, _, place in fd_binds(cmd)] == [["--ro-bind-fd", str(notebook)]]
-        assert sorted(kw.get("pass_fds", ())) == [int(fd_binds(cmd)[0][1])]
+        assert passed_for_binds(cmd, kw) == [int(fd_binds(cmd)[0][1])]
 
 
 @needs_proc
@@ -352,7 +358,7 @@ def test_without_bind_fd_the_notebooks_folder_is_mounted_by_its_path(folders, tm
         argv = cmd[: cmd.index("--") + 1]
         assert ["--bind", str(notebook), str(notebook)] in [argv[i : i + 3] for i in range(len(argv) - 2)]
         assert fd_binds(cmd) == []
-        assert "pass_fds" not in kw
+        assert passed_for_binds(cmd, kw) == []
 
 
 @linux

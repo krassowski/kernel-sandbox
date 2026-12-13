@@ -163,6 +163,19 @@ def open_beneath(folder: int, parts: tuple[str, ...]) -> int:
     return current
 
 
+def environment_descriptor(env: dict[str, str]) -> int:
+    """A descriptor that holds `--setenv NAME VALUE` for each variable, for bubblewrap's --args.
+
+    On the command line, every user of the machine could read the values, in /proc/<pid>/cmdline.
+    """
+    descriptor = os.memfd_create("kernel-sandbox-environment")
+    parts = [part for name, value in env.items() for part in ("--setenv", name, value)]
+    with open(descriptor, "wb", closefd=False) as file:
+        file.write(b"".join(os.fsencode(part) + b"\0" for part in parts))
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    return descriptor
+
+
 def mounted_descriptors(argv: list[str], descriptors: dict[Path, int]) -> list[int]:
     """The descriptors of `descriptors` that bubblewrap's arguments mount, each at its own path.
 
@@ -267,8 +280,11 @@ def command(bwrap: str, policy: Policy) -> list[str]:
             made.add(location)
 
     argv += ["--chdir", str(policy.workdir), "--clearenv"]
-    for key, value in policy.env.items():
-        argv += ["--setenv", key, value]
+    if policy.environment is not None:
+        argv += ["--args", str(policy.environment)]
+    else:
+        for key, value in policy.env.items():
+            argv += ["--setenv", key, value]
     argv.append("--")
     return argv
 

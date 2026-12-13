@@ -34,7 +34,9 @@ Before each start, and each restart, it:
    A folder that is itself on the server's import path stays writable, with
    a warning in the log;
 4. clears the environment down to a short list, which drops every key or
-   token of the server. jupyter_client then adds JPY_PARENT_PID. Under
+   token of the server. bubblewrap gets the variables through a descriptor,
+   since every user of the machine can read its command line.
+   jupyter_client then adds JPY_PARENT_PID. Under
    bubblewrap, --clearenv drops it too: in a new PID namespace the kernel's
    parent is process 1, and ipykernel would take the server for gone and
    exit. Under Landlock and on macOS there is no PID namespace, and the
@@ -346,6 +348,8 @@ class SandboxProvisioner(LocalProvisioner):
     _stop: int | None = None
     # The descriptors that bubblewrap mounts, or that Landlock's rules name, by path, until it runs.
     _descriptors: dict[Path, int]
+    # The descriptor that gives bubblewrap the kernel's environment, until it runs.
+    _environment: int | None = None
     # Only the first start can tell a kernelspec without the guard: a restart finds the guard removed.
     _first_start = True
 
@@ -480,7 +484,8 @@ class SandboxProvisioner(LocalProvisioner):
 
     def _close_descriptors(self) -> None:
         descriptors, self._descriptors = self._descriptors, {}
-        for descriptor in descriptors.values():
+        environment, self._environment = self._environment, None
+        for descriptor in (*descriptors.values(), *([] if environment is None else [environment])):
             os.close(descriptor)
 
     async def _prepare(
@@ -572,6 +577,9 @@ class SandboxProvisioner(LocalProvisioner):
                     self.log.info("The sandboxed kernel on Windows is interrupted by jupyter_client's event")
                     self.kernel_spec.interrupt_mode = "signal"
 
+        if backend is bwrap:
+            # The values stay off bubblewrap's command line, which every user of the machine can read.
+            self._environment = bwrap.environment_descriptor(env)
         policy = Policy(
             workdir=workdir,
             read_write=[real, cache, private],
@@ -582,6 +590,7 @@ class SandboxProvisioner(LocalProvisioner):
             executable=executable,
             private_inside=None if inside == private else inside,
             descriptors=self._descriptors,
+            environment=self._environment,
             checked=checked,
         )
         prefix = backend.command(tool, policy)
@@ -590,6 +599,8 @@ class SandboxProvisioner(LocalProvisioner):
             passed = bwrap.mounted_descriptors(prefix, self._descriptors)
         elif backend is landlock and self._descriptors:
             passed = landlock.passed_descriptors(prefix, self._descriptors)
+        if self._environment is not None:
+            passed = [*passed, self._environment]
         if python:
             check = [executable, "-I", "-S", "-c", ""]
         elif backend is psec:
@@ -598,6 +609,9 @@ class SandboxProvisioner(LocalProvisioner):
         else:
             check = ["/bin/sh", "-c", CHECK_EXECUTABLE, executable]
         await self._check(backend, tool, prefix, check, env, workdir, passed)
+        if self._environment is not None:
+            # The check read the descriptor to its end, and the kernel's bubblewrap reads it again.
+            os.lseek(self._environment, 0, os.SEEK_SET)
         self.log.info(
             "Starting the kernel in a sandbox (%s), with the notebook's folder %s read-write",
             backend.NAME,

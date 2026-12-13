@@ -53,6 +53,9 @@ class Policy:
     # --bind-fd. bubblewrap mounts these paths, and the paths inside them, by
     # descriptor, and its command adds the descriptors of the paths inside.
     descriptors: dict[Path, int] = field(default_factory=dict)
+    # A descriptor that holds the environment as arguments for bubblewrap (bwrap.environment_descriptor).
+    # Without one, the values go on bubblewrap's command line.
+    environment: int | None = None
     # The real paths that the provisioner checked, where no descriptor keeps
     # them: the notebook's folder and its .git, under Seatbelt and on Windows.
     # The profile and the rules name them as they are: resolved again, a path

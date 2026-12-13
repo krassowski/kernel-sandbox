@@ -18,6 +18,7 @@
   Every sandboxed kernel can write to the cache folder, so it has to be a folder of its own.
 - The kernel now starts under bubblewrap when the home folder is a symbolic link, as on many HPC clusters.
   The parent folders of the link's target are refused as a notebook's folder, as the parent folders of the home folder already were.
+- The values of a kernelspec's `env` are no longer on bubblewrap's command line, where every user of the machine could read them.
 
 ## 0.2.0
 
