@@ -396,7 +396,7 @@ def test_has_no_network(kernel):
         code = "import socket\n" + attempt(f"socket.create_connection(('127.0.0.1', {port}), timeout=3)")
         reached = kernel.run(code)["stdout"].strip()
         if kernel.sandbox == "Windows":
-            # Windows opens loopback both ways, so that the Jupyter server reaches the kernel's ports (README, "Windows").
+            # Windows opens loopback both ways, so that the Jupyter server reaches the kernel's ports (README, "Limitations").
             assert reached == "ok"
         else:
             assert reached in ("ConnectionRefusedError", "PermissionError")

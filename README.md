@@ -15,7 +15,7 @@ A kernel provisioner starts the kernel's own command under bubblewrap on Linux, 
 - its environment and the system, read-only;
 - an empty home folder and an empty `/tmp`.
 
-On Linux and macOS the kernel has no network access, so it listens on Unix sockets in a private folder, and the Jupyter server connects to it there. On Windows the kernel cannot reach other computers either, but it can reach servers on your own computer: it listens on ports of 127.0.0.1, and Windows opens that loopback address in both directions. See [Windows](#windows).
+On Linux and macOS the kernel has no network access. On Windows it cannot reach other computers either, but it can reach servers on your own computer: see [Limitations](#limitations).
 
 ## Requirements
 
@@ -64,7 +64,20 @@ python -m kernel_sandbox xr
 
 This adds "Python 3 (ipykernel, sandboxed)" next to "Python 3 (ipykernel)", and "R 4.4.3 (xr, sandboxed)" next to "R 4.4.3 (xr)".
 
-The copy names the provisioner in its `kernel.json`, and its command starts with a guard.
+To let a sandboxed kernel read a folder outside the notebook's folder, such as a shared data folder, pass the folder with `--read-only` when you make the copy:
+
+```bash
+python -m kernel_sandbox python3 --read-only ~/data
+```
+
+Repeat the option for each additional folder. The list of read-only folders is kept in `metadata.kernel_provisioner.config.read_only` stanza of the `kernel.json`; you can edit it there later.
+
+The sandbox skips the home folder itself, `/tmp` and any folder that holds Jupyter's runtime folder, even when they are listed, and logs a warning.
+
+<details>
+<summary>How to write a sandboxed kernelspec by hand</summary>
+
+A sandboxed copy names the provisioner in its `kernel.json`, and its command starts with a guard.
 In a client that ignores kernel provisioners, the guard makes the kernel fail to start instead of running without the sandbox (see [Requirements](#requirements)).
 
 A kernelspec that you write by hand needs both. Replace `/path/to/python` with the Python that has kernel-sandbox installed:
@@ -81,17 +94,9 @@ A kernelspec that you write by hand needs both. Replace `/path/to/python` with t
 }
 ```
 
-To let a sandboxed kernel read a folder outside the notebook's folder, such as a shared data folder, pass the folder with `--read-only` when you make the copy:
+</details>
 
-```bash
-python -m kernel_sandbox python3 --read-only ~/data
-```
-
-Repeat the option for each additional folder. The list of read-only folders is kept in `metadata.kernel_provisioner.config.read_only` stanza of the `kernel.json`; you can edit it there later.
-
-The sandbox skips the home folder itself, `/tmp` and any folder that holds Jupyter's runtime folder, even when they are listed, and logs a warning.
-
-## Containers where bubblewrap cannot run
+### Containers where bubblewrap cannot run
 
 bubblewrap mounts folders, and many containers refuse mounts, as the containers of mybinder.org do. There the kernel can run under [Landlock](https://docs.kernel.org/userspace-api/landlock.html), a security module of the Linux kernel that needs no mounts and no privileges. It needs Linux 6.7 or later. Set it in the configuration of the Jupyter server:
 
@@ -99,40 +104,7 @@ bubblewrap mounts folders, and many containers refuse mounts, as the containers 
 c.SandboxProvisioner.linux_sandbox = "landlock"
 ```
 
-Landlock confines the kernel less than bubblewrap:
-
-| What the kernel can reach | Under bubblewrap | Under Landlock |
-|--|--|--|
-| The user's files outside the notebook's folder | none | none to read or list, but it can tell whether a file exists, and its size |
-| Other processes | none | their command lines, not their environment |
-| TCP | none | none |
-| UDP, which DNS uses | none | any address |
-| Unix sockets of other programs, such as the D-Bus session bus | none | those it can name by their path |
-| Abstract Unix sockets, and signals to other processes | none | any, before Linux 6.12 |
-| `/tmp` and the home folder | its own, empty | none: temporary files go to its private folder |
-| `/dev/shm`, which `multiprocessing` pools need | its own | none, because every program of the user shares it |
-
-A Landlock rule can only add rights, so a `.git` or a Python environment inside the notebook's folder cannot stay read-only there. The kernel does not start in such a folder under Landlock, and the error says why.
-
-## Windows
-
-On Windows 11 the kernel runs in a process security environment, the sandbox of Windows that Microsoft's [MXC](https://github.com/microsoft/mxc) uses, and that OpenAI's Codex and Anthropic's sandbox-runtime can use. Windows has it from its updates of August 2026, so it is much younger than bubblewrap and Seatbelt.
-
-It confines the kernel as bubblewrap does, except for the network and the temporary folder:
-
-| What the kernel can reach | Under bubblewrap | On Windows |
-|--|--|--|
-| The user's files outside the notebook's folder | none | none |
-| Other processes | none | none |
-| The internet | none | none |
-| Servers on the host's loopback (127.0.0.1), such as a local model server | none | all of them |
-| A temporary folder | its own, empty | its own, which Windows deletes when the kernel stops |
-
-The kernel listens on ports of 127.0.0.1 because the Windows wheels of pyzmq lack ZeroMQ's IPC transport, the Unix sockets that the kernel uses on Linux and macOS. The wheels have left it out since pyzmq 26.2, after crashes of libzmq 4.3.5 on Windows ([zeromq/libzmq#4730](https://github.com/zeromq/libzmq/issues/4730)), and pyzmq waits for a libzmq release that fixes them before it turns it back on ([zeromq/pyzmq#2026](https://github.com/zeromq/pyzmq/issues/2026)). Windows lets the Jupyter server connect to the kernel's ports only when it opens loopback in both directions. Whether a Unix socket in the private folder works across the Windows sandbox is not tested.
-
-Interrupts reach Python kernels that run a module, as ipykernel does. Another kernel stops at an interrupt only if it handles interrupt messages.
-
-When a sandboxed kernel starts another program, such as with `!pip` or `subprocess`, Windows keeps part of that kernel's sandbox in memory after the kernel stops, until Windows restarts ([microsoft/mxc#1840](https://github.com/microsoft/mxc/issues/1840)). These leftovers accumulate: in that issue, Windows refused new sandboxes once about 3,300 were kept, and from then on no sandboxed kernel starts until Windows restarts.
+Landlock confines the kernel less than bubblewrap, and some programs do not work under it: see [Limitations](#limitations).
 
 ## Limitations
 
@@ -146,6 +118,28 @@ Each of these widens the attack surface that the sandbox has to protect, so they
 On Linux and macOS the kernel has to listen on Unix sockets (ZeroMQ's IPC transport), as ipykernel, IRkernel, the xeus kernels and IJulia can.
 A kernel that supports only TCP, such as IHaskell or Deno's kernel, does not work in the sandbox on these systems.
 
+Under Landlock, in containers where bubblewrap cannot run:
+
+- The kernel can send UDP packets, which DNS uses, to any address, and it can reach more of the system than under bubblewrap: see the table below.
+- `multiprocessing` pools do not work, because the kernel cannot use `/dev/shm`, which every program of the user shares.
+- The kernel does not start when the notebook's folder holds a `.git`, or the environment of the kernel or of the Jupyter server. A Landlock rule can only add rights, so these cannot stay read-only inside a folder that the kernel writes. The error says why.
+
+<details>
+<summary>What the kernel can reach under Landlock</summary>
+
+| What the kernel can reach | Under bubblewrap | Under Landlock |
+|--|--|--|
+| The user's files outside the notebook's folder | none | none to read or list, but it can tell whether a file exists, and its size |
+| Other processes | none | their command lines, not their environment |
+| TCP | none | none |
+| UDP, which DNS uses | none | any address |
+| Unix sockets of other programs, such as the D-Bus session bus | none | those it can name by their path |
+| Abstract Unix sockets, and signals to other processes | none | any, before Linux 6.12 |
+| `/tmp` and the home folder | its own, empty | none: temporary files go to its private folder |
+| `/dev/shm`, which `multiprocessing` pools need | its own | none, because every program of the user shares it |
+
+</details>
+
 On macOS, the sandbox depends on `sandbox-exec`, which Apple has deprecated. macOS 26 still ships it, and the Seatbelt sandbox under it also confines every App Store app and Chromium's renderers.
 
 <details>
@@ -154,6 +148,19 @@ On macOS, the sandbox depends on `sandbox-exec`, which Apple has deprecated. mac
 The [man page of `sandbox-exec`](https://keith.github.io/xcode-man-pages/sandbox-exec.1.html) recommends the App Sandbox instead. The App Sandbox confines an app that is signed with its entitlements, and fixes what the app can reach when the app is built. A kernel is any program of the user's environment, such as Python or R, and the folder that it needs changes with each notebook.
 
 The deprecation covers the command and the functions of `<sandbox.h>`, while Seatbelt itself stays in use. [apple/containerization#737](https://github.com/apple/containerization/issues/737) asks Apple for a timeline and a replacement, and Feedback `FB24765111` tracks the request.
+
+</details>
+
+On Windows:
+
+- The kernel can reach every server on your own computer's loopback address (127.0.0.1), such as a local model server.
+- Interrupts reach Python kernels that run a module, as ipykernel does. Another kernel stops at an interrupt only if it handles interrupt messages.
+- When a sandboxed kernel starts another program, such as with `!pip` or `subprocess`, Windows keeps part of that kernel's sandbox in memory after the kernel stops, until Windows restarts ([microsoft/mxc#1840](https://github.com/microsoft/mxc/issues/1840)). In that issue, Windows refused new sandboxes once about 3,300 were kept, and from then on no sandboxed kernel starts until Windows restarts.
+
+<details>
+<summary>Why the kernel can reach servers on your computer on Windows</summary>
+
+The kernel listens on ports of 127.0.0.1 because the Windows wheels of pyzmq lack ZeroMQ's IPC transport. The wheels have left it out since pyzmq 26.2, after crashes of libzmq 4.3.5 on Windows ([zeromq/libzmq#4730](https://github.com/zeromq/libzmq/issues/4730)), and pyzmq waits for a libzmq release that fixes them before it turns it back on ([zeromq/pyzmq#2026](https://github.com/zeromq/pyzmq/issues/2026)). Windows lets the Jupyter server connect to the kernel's ports only when it opens loopback in both directions.
 
 </details>
 
@@ -167,12 +174,11 @@ The sandbox systems used here, bubblewrap and Seatbelt, are battle-tested. They 
 
 Codex's Seatbelt profiles, and so the macOS profile here, follow Chromium's.
 
+The process security environment of Windows 11 is much younger: Windows has it from its updates of August 2026. Microsoft's [MXC](https://github.com/microsoft/mxc) uses it, and OpenAI's Codex and Anthropic's sandbox-runtime can use it.
+
 ### Secure does not mean impenetrable
 
-A vulnerability in the Linux or macOS kernel could let code escape this kind of sandbox. Alternatives are not bullet-proof either:
-
-- A vulnerability in the Linux kernel could let code escape a container on Linux.
-- A vulnerability in a hypervisor or its virtual devices could let code escape a virtual machine.
+A vulnerability in the operating system's kernel could let code escape this kind of sandbox. Containers and virtual machines are not bullet-proof either: a vulnerability in the Linux kernel, or in a hypervisor and its virtual devices, could let code escape them.
 
 For high-risk work, combine the layers: run JupyterLab with the sandboxed kernel inside a virtual machine, so that an escape needs a vulnerability in both.
 
@@ -186,17 +192,21 @@ The server's log names these folders when the kernel starts.
 
 Files that the sandboxed kernel writes in the notebook's folder are untrusted outside the sandbox. This includes scripts and notebooks that you later run with a plain kernel, and the virtual environment of another kernel, such as a `.venv` that a plain kernel uses: its code runs as soon as that kernel starts.
 
+The sandbox cannot protect a notebook's folder that is itself on the Jupyter server's import path, because the kernel would lose its write access to the whole folder.
+A file that the kernel saves there under the name of a module, such as `random.py`, runs in the server, outside the sandbox, the next time the server imports that module.
+This is the case when the server is started with `python -m jupyterlab` from that folder, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder, and the server's log then has a warning.
+To avoid it, start the server with `jupyter lab` or `python -P -m jupyterlab` and keep the folder out of `PYTHONPATH`, or keep your notebooks in a subfolder.
+
+<details>
+<summary>What the kernel cannot change in the notebook's folder</summary>
+
 Programs outside the sandbox run code from a few places in the notebook's folder, so the kernel gets these places read-only:
 the folder's `.git`, the kernel's own environment, and the Jupyter server's environment.
 
 This covers a `.git` that exists when the kernel starts.
 In a folder without one, such as a subfolder of a repository, the kernel can create a `.git`, and git then runs the hooks and programs that it names when you use git in that folder.
 
-The sandbox cannot protect a notebook's folder that is itself on the Jupyter server's import path, because the kernel would lose its write access to the whole folder.
-A file that the kernel saves there under the name of a module, such as `random.py`, runs in the server, outside the sandbox, the next time the server imports that module.
-This is the case when the server is started with `python -m jupyterlab` from that folder, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
-The server's log then has a warning.
-To avoid it, start the server with `jupyter lab` or `python -P -m jupyterlab` and keep the folder out of `PYTHONPATH`, or keep your notebooks in a subfolder.
+</details>
 
 ### Output runs outside the sandbox
 
@@ -206,7 +216,9 @@ JavaScript in an output runs in JupyterLab's page with your session, which can o
 
 ### Other users of the machine
 
-The sandbox protects your files from the code that the kernel runs, but it does not protect the kernel from other users of the same machine. Keep Jupyter's runtime folder private, as it is by default. On Windows, Python before 3.11.10 and 3.12.4 gives a new folder the permissions of the folder above it, so if you don't update to patched Python versions, a runtime folder that other users can write lets them put code in a kernel's private folder, where the kernel runs it.
+The sandbox protects your files from the code that the kernel runs, but it does not protect the kernel from other users of the same machine. Keep Jupyter's runtime folder private, as it is by default.
+
+On Windows, Python before 3.11.10 and 3.12.4 gives a new folder the permissions of the folder above it. With such a Python, a runtime folder that other users can write lets them put code in a kernel's private folder, where the kernel runs it.
 
 ## Future plans
 
