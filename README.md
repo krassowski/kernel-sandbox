@@ -142,6 +142,9 @@ The sandboxed kernel cannot yet:
 
 Each of these widens the attack surface that the sandbox has to protect, so they are planned as options, off by default: see [Future plans](#future-plans).
 
+On Linux and macOS the kernel has to listen on Unix sockets (ZeroMQ's IPC transport), as ipykernel, IRkernel, the xeus kernels and IJulia can.
+A kernel that supports only TCP, such as IHaskell or Deno's kernel, does not work in the sandbox on these systems.
+
 On macOS, the sandbox depends on `sandbox-exec`, which Apple has deprecated. macOS 26 still ships it, and the Seatbelt sandbox under it also confines every App Store app and Chromium's renderers.
 
 <details>
