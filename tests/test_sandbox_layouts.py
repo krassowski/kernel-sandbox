@@ -8,7 +8,7 @@ the paths as the provisioner checked them, so that a link put in a folder's plac
 gives the kernel nothing.
 
 A cache folder that is the home folder or the user's cache folder is refused, since every sandboxed
-kernel writes it.
+kernel writes it. Each notebook's folder has a cache of its own inside it.
 When the home folder is a link, the folders above its real place are refused as a notebook's folder.
 
 The setting `read_only` does not show the home folder or `/tmp` to the kernel, even when it lists
@@ -81,6 +81,18 @@ def test_refuses_a_cache_folder_where_other_programs_keep_files(folders, tmp_pat
     notebook.mkdir()
     with pytest.raises(SandboxUnavailable, match=r"c\.SandboxProvisioner\.cache_dir"):
         prepared(folders, tmp_path, notebook, cache_dir=cache)
+
+
+@linux
+def test_the_kernels_of_another_folder_get_another_cache_folder(folders, tmp_path):
+    # A kernel must not change what the kernel of another notebook's folder loads from its cache.
+    caches = []
+    for name in ("first", "second"):
+        notebook = tmp_path / name
+        notebook.mkdir()
+        cmd = prepared(folders, tmp_path, notebook)
+        caches.append([place for _, _, place in binds_in(cmd, folders.cache)])
+    assert caches[0] != caches[1]
 
 
 @linux

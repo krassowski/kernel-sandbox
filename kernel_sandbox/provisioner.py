@@ -66,6 +66,7 @@ since ipykernel there answers an interrupt message without interrupting.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -215,6 +216,14 @@ def server_code_in(folder: Path) -> list[Path]:
     return [path for path in paths if path.exists() and is_within(resolved(path), folder)]
 
 
+def cache_of(base: Path, folder: Path) -> Path:
+    """The cache folder of the kernels of the notebook's folder `folder`, inside the cache folder `base`.
+
+    The kernels of another folder do not see it, so they cannot change what these kernels load from it.
+    """
+    return base / hashlib.sha256(os.fsencode(folder)).hexdigest()[:16]
+
+
 def outside_environment(read_only: list[Path], where: dict[str, Any], folder: Path) -> list[str]:
     """The mounted folders of a Python kernel's import path that are outside its environment and the notebook's folder `folder`.
 
@@ -313,8 +322,9 @@ class SandboxProvisioner(LocalProvisioner):
     cache_dir = Unicode(
         config=True,
         help=(
-            "A folder of their own that sandboxed kernels read and write, kept between kernels: matplotlib's font "
-            "cache. The kernel does not start when it holds the home folder or files of other programs."
+            "The folder of the caches that sandboxed kernels read and write, kept between kernels: matplotlib's "
+            "font cache. Each notebook's folder has a cache of its own there. The kernel does not start when the "
+            "folder holds the home folder or files of other programs."
         ),
     )
     bwrap_path = Unicode("bwrap", config=True, help="The bubblewrap executable, a name on the PATH or a path.")
@@ -510,7 +520,7 @@ class SandboxProvisioner(LocalProvisioner):
         # Where the kernel sees the private folder: at a short path under bubblewrap.
         inside = backend.PRIVATE_INSIDE or private
 
-        cache = Path(self.cache_dir).expanduser()
+        cache = cache_of(Path(self.cache_dir).expanduser(), real)
         (cache / "matplotlib").mkdir(mode=0o700, parents=True, exist_ok=True)
         if backend is psec:
             env = self._windows_env(server_env, home, executable, private, cache)

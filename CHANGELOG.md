@@ -5,6 +5,8 @@
 ### Changed
 
 - The server's log now names the folders outside its environment that a sandboxed Python kernel can read, such as the project folder of a package installed in editable mode.
+- Each notebook's folder now has a cache folder of its own, inside `c.SandboxProvisioner.cache_dir`, so a sandboxed kernel can no longer change what the kernel of another folder loads from the cache.
+  Caches of earlier versions stay in `cache_dir` and are no longer used.
 
 ### Fixed
 

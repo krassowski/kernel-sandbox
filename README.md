@@ -10,7 +10,7 @@ Run any Jupyter kernel inside the operating system's own sandbox. Code in a note
 
 A kernel provisioner starts the kernel's own command under bubblewrap on Linux, Seatbelt (through `sandbox-exec`) on macOS, or a process security environment on Windows 11, so there is no container, virtual machine or image to set up. The kernel sees:
 
-- the notebook's folder and a cache folder, read-write;
+- the notebook's folder and a cache folder of its own, read-write;
 - its environment and the system, read-only;
 - an empty home folder and an empty `/tmp`.
 

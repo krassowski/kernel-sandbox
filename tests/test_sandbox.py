@@ -493,8 +493,10 @@ def test_reads_a_folder_that_a_kernelspec_variable_in_lower_case_names(folders, 
 def test_matplotlib_keeps_its_cache_in_the_cache_folder(kernel, folders):
     code = "import os\nd = os.environ['MPLCONFIGDIR']\nprint(d)\nopen(os.path.join(d, 'check'), 'w').write('x')"
     result = kernel.run(code)
-    assert result["stdout"].strip() == str(folders.cache / "matplotlib")
-    assert (folders.cache / "matplotlib" / "check").exists()
+    place = Path(result["stdout"].strip())
+    # In the cache of the notebook's folder, which is inside the cache folder of the sandboxed kernels.
+    assert place.name == "matplotlib" and place.parent.parent == folders.cache
+    assert (place / "check").exists()
 
 
 def test_two_subshells_run_at_once(kernel):
@@ -961,7 +963,7 @@ def test_the_command_of_a_kernel_that_is_not_python(folders, tmp_path, monkeypat
         assert inside_env["R_HOME"] == r_home
         assert inside_env["LD_LIBRARY_PATH"] == r_lib
         assert inside_env["PATH"] == f"{env / 'bin'}:/usr/local/bin:/usr/bin:/bin"
-        assert inside_env["XDG_CACHE_HOME"] == str(folders.cache)
+        assert Path(inside_env["XDG_CACHE_HOME"]).parent == folders.cache
         assert "OPENAI_API_KEY" not in inside_env and "JPY_PARENT_PID" not in inside_env
         # The check before the start looked for the kernel's executable in the sandbox; the other
         # calls ask for bubblewrap's version and its help, which tell whether it has --bind-fd.
@@ -1114,7 +1116,7 @@ def test_an_r_kernel_has_no_network_and_none_of_the_servers_variables(r_kernel, 
     original = json.loads((R_KERNEL[1] / "kernel.json").read_text()).get("env") or {}
     assert set(original) <= set(names)
     # fontconfig keeps its cache in the sandbox's cache folder, for R's plots.
-    assert r_text(r_kernel, "cat(Sys.getenv('XDG_CACHE_HOME'), '\\n')") == str(folders.cache)
+    assert Path(r_text(r_kernel, "cat(Sys.getenv('XDG_CACHE_HOME'), '\\n')")).parent == folders.cache
 
 
 @needs_r
