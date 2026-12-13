@@ -1,9 +1,11 @@
-"""What the sandbox does with the notebook's folder: its .git, a link out of the Jupyter server's folder, and the server's connection file.
+"""What the sandbox does with the notebook's folder: its .git, the Jupyter server's code in it, a link out of the Jupyter server's folder, and the server's connection file.
 
 git runs programs that .git names, such as core.fsmonitor and the hooks, when
 it runs in the notebook's folder outside the sandbox. So an existing .git of
 the folder, a folder or the file of a submodule or a worktree, is read-only in
-the sandbox, and a .git that is a link is not mounted. Under Jupyter Server,
+the sandbox, and a .git that is a link is not mounted. Code that the Jupyter
+server loads from inside the notebook's folder is read-only too, and a folder
+that is itself on the server's import path gets a warning. Under Jupyter Server,
 whose kernel manager holds the server's folder, a notebook's folder whose real
 path is outside that folder is refused: a sandboxed kernel can put a link in
 place of a subfolder of its own folder. Before each start the provisioner
@@ -19,7 +21,10 @@ and start no kernel.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -91,19 +96,20 @@ def repository(folder: Path) -> Path:
     return folder
 
 
-def prepared(folders, tmp_path: Path, notebook: Path, kernels: Path = KERNELS, name: str = NAME, **config) -> list[str]:
+def prepared(
+    folders, tmp_path: Path, notebook: Path, kernels: Path = KERNELS, name: str = NAME, log: logging.Logger | None = None, **config
+) -> list[str]:
     """The command that the provisioner gives jupyter_client for a kernel in `notebook`; no kernel starts.
 
-    The kernel is that of the kernelspec `name` in the folder `kernels`, and
-    `config` adds to the provisioner's settings. A script in place of
-    bubblewrap lets the provisioner's check pass. The private folder is
-    removed after.
+    The kernel is that of the kernelspec `name` in the folder `kernels`,
+    `config` adds to the provisioner's settings, and `log` gets the log
+    messages. A script in place of bubblewrap lets the provisioner's check
+    pass. The private folder is removed after.
     """
     fake = executable(tmp_path / "bwrap", "#!/bin/sh\nexit 0\n")
     settings = Config({"SandboxProvisioner": {"bwrap_path": str(fake), "cache_dir": str(folders.cache), **config}})
-    manager = KernelManager(
-        kernel_name=name, kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(kernels)]), config=settings
-    )
+    specs = KernelSpecManager(kernel_dirs=[str(kernels)])
+    manager = KernelManager(kernel_name=name, kernel_spec_manager=specs, config=settings, **({"log": log} if log else {}))
     try:
         cmd, _ = manager.pre_start_kernel(cwd=str(notebook), env=dict(os.environ))
     finally:
@@ -158,6 +164,47 @@ def test_a_notebooks_folder_without_git_gets_no_bind_for_it(folders, tmp_path):
     notebook = tmp_path / "project"
     notebook.mkdir()
     assert binds_in(prepared(folders, tmp_path, notebook), notebook) == [["--bind", str(notebook), str(notebook)]]
+
+
+@linux
+def test_a_notebooks_folder_on_the_servers_import_path_logs_a_warning(folders, tmp_path, monkeypatch, caplog):
+    # python -m jupyterlab puts the folder where it starts first on the server's import path. The folder stays
+    # writable, since a kernel that cannot save a file there is of little use.
+    notebook = tmp_path / "project"
+    notebook.mkdir()
+    monkeypatch.setattr(sys, "path", [str(notebook), *sys.path])
+    log = logging.getLogger("kernel_sandbox.tests.folder")
+    with caplog.at_level(logging.WARNING, logger=log.name):
+        prepared(folders, tmp_path, notebook, log=log)
+    assert len([record for record in caplog.records if "loads code from the notebook's folder" in record.getMessage()]) == 1
+
+
+@linux
+def test_the_servers_environment_in_the_notebooks_folder_is_mounted_read_only(folders, tmp_path, monkeypatch):
+    # The kernel is another program, as an R kernel is, so its own environment is elsewhere.
+    notebook = tmp_path / "project"
+    venv = notebook / ".venv"
+    venv.mkdir(parents=True)
+    monkeypatch.setattr(sys, "prefix", str(venv))
+    (tmp_path / "other-env" / "bin").mkdir(parents=True)
+    kernel = executable(tmp_path / "other-env" / "bin" / "fake-kernel", "#!/bin/sh\nexit 0\n")
+    spec_dir = tmp_path / "kernels" / "other"
+    spec_dir.mkdir(parents=True)
+    (spec_dir / "kernel.json").write_text(
+        json.dumps(
+            {
+                "argv": [str(kernel), "-f", "{connection_file}"],
+                "display_name": "Another language",
+                "language": "other",
+                "metadata": {"kernel_provisioner": {"provisioner_name": "kernel-sandbox"}},
+            }
+        )
+    )
+    cmd = prepared(folders, tmp_path, notebook, kernels=tmp_path / "kernels", name="other")
+    assert binds_in(cmd, notebook) == [
+        ["--bind", str(notebook), str(notebook)],
+        ["--ro-bind", str(venv), str(venv)],
+    ]
 
 
 @posix

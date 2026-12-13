@@ -36,7 +36,8 @@ class Policy:
     workdir: Path
     # Read-write: the notebook's folder, the cache folder and the private folder.
     read_write: list[Path]
-    # Read-only: the Python environment (its prefixes and its import path), and a .git of the notebook's folder.
+    # Read-only: the Python environment (its prefixes and its import path), a .git of the notebook's folder,
+    # and the Jupyter server's own code in the notebook's folder.
     read_only: list[Path]
     # The connection file and the kernel's Unix sockets.
     private: Path

@@ -71,7 +71,8 @@ def rules(policy: Policy) -> list[list]:
             raise SandboxUnavailable(
                 f"The sandboxed kernel cannot keep {path} read-only under Landlock, because it lies inside {holder}, "
                 "where the kernel writes, and a Landlock rule only adds rights. Move the notebook into a folder that "
-                f"holds neither a .git nor the kernel's environment, or {BUBBLEWRAP}. {OTHER_KERNEL}"
+                "holds neither a .git nor the environment or other code of the kernel or of the Jupyter server, or "
+                f"{BUBBLEWRAP}. {OTHER_KERNEL}"
             )
     found: list[list] = [["ro", str(path)] for path in system]
     found.append(["proc", "/proc"])

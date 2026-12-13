@@ -7,6 +7,9 @@
 - A sandboxed kernelspec no longer starts a kernel without the sandbox in clients that ignore kernel provisioners, such as VS Code.
   The kernel now fails to start there, with an error that says why.
   Make your existing sandboxed kernelspecs again with `python -m kernel_sandbox <kernel name>` to get this protection.
+- The kernel can no longer change the Jupyter server's environment when it is inside the notebook's folder, such as a `.venv` that holds JupyterLab.
+  The server now logs a warning when the notebook's folder itself is on its import path, because a file that the kernel saves there under the name of a module would run in the server.
+  This is the case when `python -m jupyterlab` started the server there, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
 
 ## 0.2.0
 

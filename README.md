@@ -176,6 +176,15 @@ For high-risk work, combine the layers: run JupyterLab with the sandboxed kernel
 
 Files that the sandboxed kernel writes in the notebook's folder are untrusted outside the sandbox. This includes scripts and notebooks that you later run with a plain kernel, and the virtual environment of another kernel, such as a `.venv` that a plain kernel uses: its code runs as soon as that kernel starts.
 
+Programs outside the sandbox run code from a few places in the notebook's folder, so the kernel gets these places read-only:
+the folder's `.git`, the kernel's own environment, and the Jupyter server's environment.
+
+The sandbox cannot protect a notebook's folder that is itself on the Jupyter server's import path, because the kernel would lose its write access to the whole folder.
+A file that the kernel saves there under the name of a module, such as `random.py`, runs in the server, outside the sandbox, the next time the server imports that module.
+This is the case when the server is started with `python -m jupyterlab` from that folder, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
+The server's log then has a warning.
+To avoid it, start the server with `jupyter lab` or `python -P -m jupyterlab` and keep the folder out of `PYTHONPATH`, or keep your notebooks in a subfolder.
+
 ### Other users of the machine
 
 The sandbox protects your files from the code that the kernel runs, but it does not protect the kernel from other users of the same machine. Keep Jupyter's runtime folder private, as it is by default. On Windows, Python before 3.11.10 and 3.12.4 gives a new folder the permissions of the folder above it, so if you don't update to patched Python versions, a runtime folder that other users can write lets them put code in a kernel's private folder, where the kernel runs it.

@@ -28,7 +28,10 @@ Before each start, and each restart, it:
    its home and its libraries. The absolute paths in the kernel's argv and in
    the kernelspec's `env`, and the provisioner's `read_only` setting, add to
    them, and so does a `.git` of the notebook's folder, since git outside the
-   sandbox runs the programs that it names;
+   sandbox runs the programs that it names. So does code that the Jupyter
+   server loads from inside the notebook's folder, such as its environment.
+   A folder that is itself on the server's import path stays writable, with
+   a warning in the log;
 4. clears the environment down to a short list, which drops every key or
    token of the server. jupyter_client then adds JPY_PARENT_PID. Under
    bubblewrap, --clearenv drops it too: in a new PID namespace the kernel's
@@ -190,6 +193,23 @@ def open_repository(folder: int, real: Path) -> dict[Path, int]:
         return {real / ".git": descriptor}
     os.close(descriptor)
     return {}
+
+
+def server_code_in(folder: Path) -> list[Path]:
+    """The paths in the notebook's folder `folder`, or the folder itself, that the Jupyter server loads code from.
+
+    That code runs outside the sandbox: the server's prefixes, its import path,
+    and Jupyter's config and data folders. Paths outside the folder are left
+    out, since the kernel cannot write them.
+    """
+    from jupyter_core.paths import jupyter_config_path, jupyter_path
+
+    found = [sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix]
+    # abspath gives the server's current folder for an empty entry of the import path.
+    found += sys.path
+    found += [*jupyter_config_path(), *jupyter_path()]
+    paths = [Path(os.path.abspath(entry)) for entry in found]
+    return [path for path in paths if path.exists() and is_within(resolved(path), folder)]
 
 
 def _default_cache_dir() -> Path:
@@ -474,12 +494,25 @@ class SandboxProvisioner(LocalProvisioner):
                 found += await self._probe_r(executable, env)
         found += self._named_paths(cmd[1:], env, private)
         found += [os.path.expanduser(path) for path in self.read_only]
+        server_code = server_code_in(real)
+        # Read-only where the server's code is inside the folder. The folder itself stays writable: see the warning.
+        found += [str(path) for path in server_code if resolved(path) != real]
         folder = self._descriptors.get(real)
         read_only = self._readable(found, home)
         if real in {resolved(path) for path in read_only}:
             self.log.warning(
                 "The notebook's folder %s is on the kernel's import path, so the sandbox mounts it read-only: "
                 "a kernel that could write there could change code that the Jupyter server imports.",
+                workdir,
+            )
+        elif any(resolved(path) == real for path in server_code):
+            self.log.warning(
+                "The Jupyter server loads code from the notebook's folder %s itself, and the sandboxed kernel can "
+                "write there: a file that the kernel saves under the name of a module, such as random.py, runs in "
+                "the server, outside the sandbox, when the server next imports that module. python -m jupyterlab "
+                "puts the folder that it starts in on the server's import path, and PYTHONPATH the folders that it "
+                "names: start the server with jupyter lab or python -P -m jupyterlab and leave the folder out of "
+                "PYTHONPATH, or move the notebook into a subfolder.",
                 workdir,
             )
         checked: tuple[Path, ...] = ()
