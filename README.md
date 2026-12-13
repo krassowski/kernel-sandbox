@@ -185,6 +185,9 @@ Files that the sandboxed kernel writes in the notebook's folder are untrusted ou
 Programs outside the sandbox run code from a few places in the notebook's folder, so the kernel gets these places read-only:
 the folder's `.git`, the kernel's own environment, and the Jupyter server's environment.
 
+This covers a `.git` that exists when the kernel starts.
+In a folder without one, such as a subfolder of a repository, the kernel can create a `.git`, and git then runs the hooks and programs that it names when you use git in that folder.
+
 The sandbox cannot protect a notebook's folder that is itself on the Jupyter server's import path, because the kernel would lose its write access to the whole folder.
 A file that the kernel saves there under the name of a module, such as `random.py`, runs in the server, outside the sandbox, the next time the server imports that module.
 This is the case when the server is started with `python -m jupyterlab` from that folder, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
