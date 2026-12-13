@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kernel-sandbox"
-version = "0.2.0"
+version = "0.3.0"
 description = "Run any Jupyter kernel in the operating system's own sandbox: bubblewrap on Linux, Seatbelt on macOS, a process security environment on Windows 11."
 readme = "README.md"
 license = "Apache-2.0"
@@ -15,7 +15,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Michal Krassowski" }]
 keywords = ["jupyter", "kernel", "sandbox", "bubblewrap", "landlock", "seatbelt", "windows"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Framework :: Jupyter",
     "Intended Audience :: Science/Research",
     "Operating System :: MacOS",
