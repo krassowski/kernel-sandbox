@@ -410,6 +410,17 @@ def test_cannot_read_the_servers_environment(kernel):
     assert kernel.run(code)["stdout"].strip() in ("FileNotFoundError", "PermissionError")
 
 
+def test_cannot_read_the_servers_token_in_jupyters_runtime_folder(kernel, folders):
+    # The Jupyter server writes its token there, in jpserver-<pid>.json.
+    server = folders.runtime / "jpserver-1.json"
+    server.write_text('{"token": "not for the kernel"}')
+    try:
+        result = kernel.run(attempt(f"open({str(server)!r}).read()"))
+    finally:
+        server.unlink()
+    assert result["stdout"].strip() in ("FileNotFoundError", "PermissionError")
+
+
 def test_temporary_files_do_not_reach_the_shared_tmp(kernel):
     name = kernel.run("import tempfile\nprint(tempfile.mkstemp()[1])")["stdout"].strip()
     if kernel.sandbox == "Windows":
@@ -578,6 +589,17 @@ def test_refuses_a_notebook_in_the_home_folder_itself(folders):
 
 
 @needs_sandbox
+@posix
+@pytest.mark.parametrize("folder", ["/", "/tmp", str(Path.home().parent)], ids=["root", "tmp", "above the home folder"])
+def test_refuses_a_notebook_in_a_folder_that_other_programs_share(folders, folder):
+    manager = MultiKernelManager(kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(KERNELS)]))
+    before = private_folders(folders)
+    with pytest.raises(SandboxUnavailable, match="which holds the home folder or files of other programs"):
+        manager.start_kernel(kernel_name=NAME, cwd=folder)
+    assert private_folders(folders) == before
+
+
+@needs_sandbox
 def test_refuses_a_notebooks_folder_that_holds_jupyters_runtime_folder(tmp_path, monkeypatch):
     # The server's token and other kernels' connection files would be in the sandbox.
     project = tmp_path / "project"
@@ -598,6 +620,14 @@ def test_missing_bubblewrap_says_how_to_install_it(folders):
     with pytest.raises(SandboxUnavailable, match="sudo apt install bubblewrap") as raised:
         manager.start_kernel(kernel_name=NAME, cwd=str(folders.notebook))
     assert "\n" not in str(raised.value)
+
+
+@posix
+def test_an_unknown_system_refuses_the_start(folders, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "freebsd14")
+    manager = MultiKernelManager(kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(KERNELS)]))
+    with pytest.raises(SandboxUnavailable, match="The sandboxed kernel runs on Linux, with bubblewrap, on macOS"):
+        manager.start_kernel(kernel_name=NAME, cwd=str(folders.notebook))
 
 
 @linux

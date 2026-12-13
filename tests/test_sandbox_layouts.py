@@ -10,6 +10,9 @@ gives the kernel nothing.
 A cache folder that is the home folder or the user's cache folder is refused, since every sandboxed
 kernel writes it.
 When the home folder is a link, the folders above its real place are refused as a notebook's folder.
+
+The setting `read_only` does not show the home folder or `/tmp` to the kernel, even when it lists
+them.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from kernel_sandbox.policy import Policy
 from kernel_sandbox.provisioner import repository_of
 
 from .test_sandbox import KERNELS, NAME, folders, linux, posix, provisioner
-from .test_sandbox_folder import prepared
+from .test_sandbox_folder import binds_in, prepared
 
 
 def manager(**settings):
@@ -78,6 +81,16 @@ def test_refuses_a_cache_folder_where_other_programs_keep_files(folders, tmp_pat
     notebook.mkdir()
     with pytest.raises(SandboxUnavailable, match=r"c\.SandboxProvisioner\.cache_dir"):
         prepared(folders, tmp_path, notebook, cache_dir=cache)
+
+
+@linux
+def test_the_read_only_setting_does_not_show_the_home_folder_or_tmp(folders, tmp_path):
+    notebook = tmp_path / "project"
+    notebook.mkdir()
+    cmd = prepared(folders, tmp_path, notebook, read_only=["~", "/tmp"])
+    mounted = [place for _, _, place in binds_in(cmd, Path("/"))]
+    assert str(Path.home()) not in mounted
+    assert "/tmp" not in mounted
 
 
 def checked_policy(tmp_path: Path) -> tuple[Policy, Path, Path]:

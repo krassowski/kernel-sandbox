@@ -67,6 +67,14 @@ def test_a_landlock_that_cannot_refuse_tcp_is_refused(monkeypatch):
         landlock.find(sys.executable)
 
 
+def test_the_launcher_runs_no_command_under_a_landlock_that_cannot_refuse_tcp(monkeypatch):
+    monkeypatch.setattr(landlock_exec, "abi", lambda: landlock_exec.MIN_ABI - 1)
+    ran = []
+    monkeypatch.setattr(os, "execv", lambda path, argv: ran.append(argv))
+    assert landlock_exec.main(["landlock_exec.py", "[]", "--", "/bin/true"]) == 1
+    assert ran == []
+
+
 def test_a_system_without_landlock_says_how_to_use_bubblewrap(monkeypatch):
     monkeypatch.setattr(landlock_exec, "abi", lambda: 0)
     with pytest.raises(SandboxUnavailable, match='set c.SandboxProvisioner.linux_sandbox to "bubblewrap"'):
