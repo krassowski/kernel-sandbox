@@ -294,7 +294,10 @@ class SandboxProvisioner(LocalProvisioner):
 
     cache_dir = Unicode(
         config=True,
-        help="A folder that sandboxed kernels read and write, kept between kernels: matplotlib's font cache.",
+        help=(
+            "A folder of their own that sandboxed kernels read and write, kept between kernels: matplotlib's font "
+            "cache. The kernel does not start when it holds the home folder or files of other programs."
+        ),
     )
     bwrap_path = Unicode("bwrap", config=True, help="The bubblewrap executable, a name on the PATH or a path.")
     linux_sandbox = Enum(
@@ -396,9 +399,19 @@ class SandboxProvisioner(LocalProvisioner):
                         f"The sandboxed kernel mounts the notebook's folder, and {workdir} is inside {holder}, "
                         "which holds the connection files of other kernels. Move the notebook into a folder of its own."
                     )
-            # Every sandboxed kernel writes the cache folder, so a kernel whose folder holds it can put a link in its place.
             cache = Path(self.cache_dir).expanduser()
-            if is_within(resolved(cache), real):
+            real_cache = resolved(cache)
+            # Every sandboxed kernel mounts the cache folder read-write: it must hold no files of other programs or kernels.
+            others = [*shared_folders(home), resolved(_default_cache_dir().parent)]
+            private = [resolved(holder) for holder in (runtime, *_private_roots())]
+            if real_cache in others or any(is_within(folder, real_cache) for folder in private):
+                raise SandboxUnavailable(
+                    f"The sandboxed kernels read and write their cache folder, {cache}, which holds the home folder "
+                    "or files of other programs or kernels. Set c.SandboxProvisioner.cache_dir to a folder of its "
+                    f"own, such as the default {_default_cache_dir()}."
+                )
+            # Every sandboxed kernel writes the cache folder, so a kernel whose folder holds it can put a link in its place.
+            if is_within(real_cache, real):
                 raise SandboxUnavailable(
                     f"The sandboxed kernel mounts the notebook's folder, and {workdir} holds the cache folder of the "
                     f"sandboxed kernels {cache}. Move the notebook into a folder of its own."

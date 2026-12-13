@@ -6,6 +6,9 @@ other kernels write or read their keys from: the provisioner refuses both, as it
 holds the runtime folder. On macOS the profile names paths, and no descriptor keeps a folder: it names
 the paths as the provisioner checked them, so that a link put in a folder's place after the check
 gives the kernel nothing.
+
+A cache folder that is the home folder or the user's cache folder is refused, since every sandboxed
+kernel writes it.
 """
 
 from __future__ import annotations
@@ -22,7 +25,8 @@ from kernel_sandbox import SandboxUnavailable, seatbelt
 from kernel_sandbox.policy import Policy
 from kernel_sandbox.provisioner import repository_of
 
-from .test_sandbox import KERNELS, NAME, posix, provisioner
+from .test_sandbox import KERNELS, NAME, folders, linux, posix, provisioner
+from .test_sandbox_folder import prepared
 
 
 def manager(**settings):
@@ -49,6 +53,19 @@ def test_refuses_a_notebooks_folder_inside_jupyters_runtime_folder(tmp_path, mon
     with pytest.raises(SandboxUnavailable, match="is inside"):
         manager(cache_dir=str(tmp_path / "cache")).start_kernel(kernel_name=NAME, cwd=str(project))
     assert [path.name for path in (runtime / "kernel-sandbox").iterdir()] == ["notebooks"]
+
+
+@linux
+@pytest.mark.parametrize("cache", ["~", "~/.cache"], ids=["the home folder", "the user's cache folder"])
+def test_refuses_a_cache_folder_where_other_programs_keep_files(folders, tmp_path, monkeypatch, cache):
+    # Every sandboxed kernel reads and writes the cache folder, as it does its notebook's folder.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    (tmp_path / "home" / ".cache").mkdir(parents=True)
+    notebook = tmp_path / "project"
+    notebook.mkdir()
+    with pytest.raises(SandboxUnavailable, match=r"c\.SandboxProvisioner\.cache_dir"):
+        prepared(folders, tmp_path, notebook, cache_dir=cache)
 
 
 def checked_policy(tmp_path: Path) -> tuple[Policy, Path, Path]:

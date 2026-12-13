@@ -10,6 +10,8 @@
 - The kernel can no longer change the Jupyter server's environment when it is inside the notebook's folder, such as a `.venv` that holds JupyterLab.
   The server now logs a warning when the notebook's folder itself is on its import path, because a file that the kernel saves there under the name of a module would run in the server.
   This is the case when `python -m jupyterlab` started the server there, as JupyterLab Desktop does in its working directory, or when `PYTHONPATH` lists the folder.
+- The kernel refuses to start when `c.SandboxProvisioner.cache_dir` is the home folder, the user's cache folder (such as `~/.cache`) or another folder that other programs use.
+  Every sandboxed kernel can write to the cache folder, so it has to be a folder of its own.
 
 ## 0.2.0
 
