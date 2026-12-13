@@ -3,6 +3,7 @@
 [![Tests](https://github.com/krassowski/kernel-sandbox/actions/workflows/tests.yml/badge.svg)](https://github.com/krassowski/kernel-sandbox/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/kernel-sandbox)](https://pypi.org/project/kernel-sandbox/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/krassowski/kernel-sandbox/blob/main/LICENSE)
+[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/krassowski/kernel-sandbox/main?urlpath=lab/tree/binder/demo.ipynb)
 
 Run any Jupyter kernel inside the operating system's own sandbox. Code in a notebook can read and write the notebook's folder, but it cannot read the rest of your home folder, reach the network, or see the Jupyter server's tokens.
 
@@ -229,6 +230,17 @@ Other tools that confine a local kernel:
 | [JupyterLite](https://github.com/jupyterlite/jupyterlite) kernels | the browser | Pyodide and xeus kernels | the browser's storage | the browser's, under CORS |
 
 > Based on each project's documentation.
+
+<details>
+<summary>Why not build on MXC?</summary>
+
+Microsoft's [MXC](https://github.com/microsoft/mxc) also runs a program under bubblewrap on Linux, Seatbelt on macOS and a process security environment on Windows 11. This package calls these sandboxes itself, because:
+
+- MXC has SDKs for Rust, .NET and Node but not for Python, so this package would have to ship MXC's native programs for each system and processor instead of one Python wheel.
+- MXC's Windows releases send diagnostic data to Microsoft at each run, and neither users nor administrators can turn it off.
+- MXC has no Landlock backend, so kernels would not run in containers that refuse mounts, such as those of mybinder.org.
+
+</details>
 
 <details>
 <summary>Earlier projects that confined Jupyter kernels</summary>

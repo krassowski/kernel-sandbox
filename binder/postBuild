@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+python -m pip install --no-cache-dir .
+
+# bubblewrap cannot mount in mybinder.org's pods: the sandboxed kernel runs under Landlock there.
+config="$NB_PYTHON_PREFIX/etc/jupyter"
+mkdir -p "$config"
+test ! -e "$config/jupyter_server_config.json"
+echo '{"SandboxProvisioner": {"linux_sandbox": "landlock"}}' > "$config/jupyter_server_config.json"
+
+python -m kernel_sandbox python3 --sys-prefix
