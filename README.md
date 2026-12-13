@@ -20,7 +20,14 @@ On Linux and macOS the kernel has no network access, so it listens on Unix socke
 
 - Linux with bubblewrap, or macOS. In a container where bubblewrap cannot run, Linux 6.7 or later: see [Containers where bubblewrap cannot run](#containers-where-bubblewrap-cannot-run).
 - Windows 11 24H2 or 25H2, with the update of September 2026 or a later one (build 26100.9550 or 26200.9550). On Windows 10, or without that update, run JupyterLab in WSL2.
-- Jupyter Server 2.13 or later.
+- A Jupyter client that starts kernels through [kernel provisioners](https://jupyter-client.readthedocs.io/en/latest/provisioning.html):
+  - Jupyter Server 2.13 or later, which runs JupyterLab, Jupyter Notebook 7, nbclassic, Voilà and JupyterLab Desktop;
+  - tools that run notebooks with nbclient, such as `jupyter nbconvert --execute`, papermill and Quarto;
+  - an editor that is connected to a Jupyter server, such as VS Code with "Existing Jupyter Server".
+
+VS Code with a local kernel, Positron, Zed, nteract, emacs-jupyter and CoCalc's own notebooks start the kernel's command themselves and ignore kernel provisioners, so the sandbox does **not** work in them.
+A sandboxed kernelspec fails to start there with an error, instead of running without the sandbox.
+Spyder starts only its own kernel, so it cannot use a sandboxed kernelspec.
 
 Older Ubuntu versions (24.04) require an administrator to enable Ubuntu's AppArmor profile for bubblewrap, once. Ubuntu 25.04 and later enable it by default.
 
@@ -56,9 +63,16 @@ python -m kernel_sandbox xr
 
 This adds "Python 3 (ipykernel, sandboxed)" next to "Python 3 (ipykernel)", and "R 4.4.3 (xr, sandboxed)" next to "R 4.4.3 (xr)".
 
-A copy names the provisioner in its `kernel.json`, and so can a kernelspec that you write:
+The copy names the provisioner in its `kernel.json`, and its command starts with a guard.
+In a client that ignores kernel provisioners, the guard makes the kernel fail to start instead of running without the sandbox (see [Requirements](#requirements)).
+
+A kernelspec that you write by hand needs both. Replace `/path/to/python` with the Python that has kernel-sandbox installed:
 
 ```json
+"argv": [
+  "/path/to/python", "-m", "kernel_sandbox.guard", "--",
+  "python", "-m", "ipykernel_launcher", "-f", "{connection_file}"
+],
 "metadata": {
   "kernel_provisioner": {
     "provisioner_name": "kernel-sandbox"

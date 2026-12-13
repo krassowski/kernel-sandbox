@@ -46,6 +46,10 @@ with the Jupyter server's own interpreter (KernelManager.format_kernel_cmd), as
 it does for ipykernel's own kernelspec, so the kernel runs in the environment
 of the Jupyter server.
 
+The argv of a sandboxed copy starts with a guard (guard.py). The provisioner
+removes it first, so that a "python" after it is replaced as above, and warns
+once about a kernelspec that has none.
+
 An interrupt by signal reaches the kernel inside the sandbox: under bubblewrap
 the provisioner sends it to the sandbox's own process group, since a SIGINT to
 bubblewrap would end bubblewrap and the kernel with it. On Windows a Python
@@ -73,6 +77,7 @@ from jupyter_client.win_interrupt import create_interrupt_event, send_interrupt
 from traitlets import Enum, List, Unicode, default
 
 from . import bwrap, landlock, psec, seatbelt
+from .kernelspec import is_guarded, unguarded
 from .policy import OTHER_KERNEL, Policy, SandboxUnavailable, is_within, resolved, shared_folders
 from .psec_exec import STOP_VARIABLE
 
@@ -302,6 +307,8 @@ class SandboxProvisioner(LocalProvisioner):
     _stop: int | None = None
     # The descriptors that bubblewrap mounts, or that Landlock's rules name, by path, until it runs.
     _descriptors: dict[Path, int]
+    # Only the first start can tell a kernelspec without the guard: a restart finds the guard removed.
+    _first_start = True
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -324,7 +331,24 @@ class SandboxProvisioner(LocalProvisioner):
             return psec, psec.find(sys.executable)
         raise SandboxUnavailable(OTHER_SYSTEMS)
 
+    def _remove_guard(self) -> None:
+        """Removes the guard from the kernelspec's argv, and warns once about a kernelspec without one."""
+        # format_kernel_cmd reads this kernel spec, so a "python" after the guard becomes the server's interpreter.
+        argv = self.kernel_spec.argv
+        if is_guarded(argv):
+            self.kernel_spec.argv = unguarded(argv)
+        elif self._first_start:
+            self.log.warning(
+                "The kernelspec %s starts its kernel in the sandbox here, and without the sandbox in a program that "
+                "does not use kernel provisioners, such as VS Code, because its argv does not start with the guard "
+                "python -m kernel_sandbox.guard. python -m kernel_sandbox <kernel name> makes a sandboxed copy of "
+                "a kernelspec, with the guard.",
+                self.kernel_spec.resource_dir,
+            )
+        self._first_start = False
+
     async def pre_launch(self, **kwargs: Any) -> dict[str, Any]:
+        self._remove_guard()
         backend, tool = self._backend()
         self._sandbox = backend
         home = Path.home()

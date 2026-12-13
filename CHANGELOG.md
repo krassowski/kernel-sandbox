@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A sandboxed kernelspec no longer starts a kernel without the sandbox in clients that ignore kernel provisioners, such as VS Code.
+  The kernel now fails to start there, with an error that says why.
+  Make your existing sandboxed kernelspecs again with `python -m kernel_sandbox <kernel name>` to get this protection.
+
 ## 0.2.0
 
 ### New

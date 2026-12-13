@@ -8,6 +8,9 @@ kernel's own logo in a box, as an SVG, which
 JupyterLab shows before a PNG; the PNGs stay the kernel's own, since drawing
 them takes a browser. The package ships no logo of another project for it.
 
+The copy's argv starts with a guard (guard.py), so that a client that ignores
+kernel provisioners gets an error in place of a kernel without the sandbox.
+
 The copy goes into the user's Jupyter data folder by default, where
 `jupyter kernelspec install` installs for the whole system unless given
 --user; into the environment's with --sys-prefix, a prefix with --prefix,
@@ -30,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 PROVISIONER = "kernel-sandbox"
+# What the command of a copy starts with, after the Python that runs the guard.
+GUARD = ("-m", "kernel_sandbox.guard", "--")
 # A kernelspec's logos, in the order an icon is drawn from them.
 LOGOS = ("logo-svg.svg", "logo-64x64.png", "logo-32x32.png")
 
@@ -80,8 +85,25 @@ def sandboxed_display_name(display_name: str) -> str:
     return f"{name} (sandboxed)"
 
 
+def guarded(argv: list[str]) -> list[str]:
+    """The command of a copy: the guard, run by this Python, where kernel_sandbox is installed, then the original command."""
+    return [sys.executable, *GUARD, *argv]
+
+
+def is_guarded(argv: list[str]) -> bool:
+    """Whether a kernelspec's command starts with the guard, as the command of a copy does."""
+    return tuple(argv[1 : 1 + len(GUARD)]) == GUARD
+
+
+def unguarded(argv: list[str]) -> list[str]:
+    """The original command of a copy; any other command as it is."""
+    if is_guarded(argv):
+        return list(argv[1 + len(GUARD) :])
+    return list(argv)
+
+
 def sandboxed_spec(spec: dict[str, Any], display_name: str | None = None, read_only: list[str] | None = None) -> dict[str, Any]:
-    """The kernel.json of the copy: the same command, language, environment and interrupt mode, under the provisioner."""
+    """The kernel.json of the copy: the same command after the guard, and the same language, environment and interrupt mode, under the provisioner."""
     metadata = dict(spec.get("metadata") or {})
     named = (metadata.get("kernel_provisioner") or {}).get("provisioner_name")
     if named == PROVISIONER:
@@ -96,6 +118,7 @@ def sandboxed_spec(spec: dict[str, Any], display_name: str | None = None, read_o
         provisioner["config"] = {"read_only": list(read_only)}
     metadata["kernel_provisioner"] = provisioner
     copy = dict(spec)
+    copy["argv"] = guarded(spec.get("argv") or [])
     copy["display_name"] = display_name or sandboxed_display_name(spec.get("display_name") or spec.get("language") or "Kernel")
     copy["metadata"] = metadata
     return copy

@@ -1086,8 +1086,9 @@ def test_a_sandboxed_copy_of_a_kernelspec(tmp_path, monkeypatch, capsys):
     spec = json.loads((copy / "kernel.json").read_text())
     assert spec["display_name"] == "R 4.4.3 (xr, sandboxed)"
     assert spec["metadata"] == {"debugger": False, "kernel_provisioner": {"provisioner_name": "kernel-sandbox"}}
-    # The same command, language and environment; the original's interrupt mode, here the default.
-    assert {key: spec[key] for key in ("argv", "language", "env")} == {key: original[key] for key in ("argv", "language", "env")}
+    # The same command after the guard, the same language and environment; the original's interrupt mode, here the default.
+    assert spec["argv"] == [sys.executable, "-m", "kernel_sandbox.guard", "--", *original["argv"]]
+    assert {key: spec[key] for key in ("language", "env")} == {key: original[key] for key in ("language", "env")}
     assert "interrupt_mode" not in spec
     # Its own logo in the box; its PNG as it was.
     icon = (copy / "logo-svg.svg").read_text()

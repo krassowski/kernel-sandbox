@@ -91,16 +91,18 @@ def repository(folder: Path) -> Path:
     return folder
 
 
-def prepared(folders, tmp_path: Path, notebook: Path) -> list[str]:
+def prepared(folders, tmp_path: Path, notebook: Path, kernels: Path = KERNELS, name: str = NAME, **config) -> list[str]:
     """The command that the provisioner gives jupyter_client for a kernel in `notebook`; no kernel starts.
 
-    A script in place of bubblewrap lets the provisioner's check pass. The
-    private folder is removed after.
+    The kernel is that of the kernelspec `name` in the folder `kernels`, and
+    `config` adds to the provisioner's settings. A script in place of
+    bubblewrap lets the provisioner's check pass. The private folder is
+    removed after.
     """
     fake = executable(tmp_path / "bwrap", "#!/bin/sh\nexit 0\n")
-    settings = Config({"SandboxProvisioner": {"bwrap_path": str(fake), "cache_dir": str(folders.cache)}})
+    settings = Config({"SandboxProvisioner": {"bwrap_path": str(fake), "cache_dir": str(folders.cache), **config}})
     manager = KernelManager(
-        kernel_name=NAME, kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(KERNELS)]), config=settings
+        kernel_name=name, kernel_spec_manager=KernelSpecManager(kernel_dirs=[str(kernels)]), config=settings
     )
     try:
         cmd, _ = manager.pre_start_kernel(cwd=str(notebook), env=dict(os.environ))
